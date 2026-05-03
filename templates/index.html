@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini Compiler</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ── Palette (Catppuccin Mocha) ─────────────────────────── */
+    :root {
+      --bg:       #1e1e2e;
+      --mantle:   #181825;
+      --crust:    #11111b;
+      --s0:       #313244;
+      --s1:       #45475a;
+      --s2:       #585b70;
+      --text:     #cdd6f4;
+      --subtext:  #a6adc8;
+      --blue:     #89b4fa;
+      --lavender: #b4befe;
+      --mauve:    #cba6f7;
+      --red:      #f38ba8;
+      --teal:     #94e2d5;
+      --green:    #a6e3a1;
+      --yellow:   #f9e2af;
+      --peach:    #fab387;
+      --sky:      #89dceb;
+      --rose:     #f5e0dc;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 0 20px;
+      height: 52px;
+      background: var(--crust);
+      border-bottom: 1px solid var(--s0);
+    }
+
+    .logo {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--teal);
+      letter-spacing: -.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .logo svg { flex-shrink: 0; }
+
+    .tagline {
+      font-size: 12px;
+      color: var(--s2);
+      padding-left: 14px;
+      border-left: 1px solid var(--s1);
+    }
+
+    .spacer { flex: 1; }
+
+    .example-select {
+      background: var(--s0);
+      border: 1px solid var(--s1);
+      color: var(--subtext);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .example-select:hover { border-color: var(--s2); }
+
+    /* ── Main split ─────────────────────────────────────────── */
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left panel ─────────────────────────────────────────── */
+    .left {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--s0);
+      overflow: hidden;
+    }
+
+    .panel-title {
+      flex-shrink: 0;
+      padding: 8px 16px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--s2);
+      background: var(--mantle);
+      border-bottom: 1px solid var(--s0);
+    }
+
+    /* editor row = line-numbers + textarea */
+    .editor-row {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      background: var(--mantle);
+    }
+
+    .line-nums {
+      flex-shrink: 0;
+      width: 46px;
+      padding: 14px 0 14px 0;
+      text-align: right;
+      font-family: 'Fira Code', monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--s1);
+      background: var(--mantle);
+      border-right: 1px solid var(--s0);
+      overflow: hidden;
+      user-select: none;
+    }
+    .line-nums span { display: block; padding-right: 10px; }
+
+    #editor {
+      flex: 1;
+      background: var(--mantle);
+      color: var(--text);
+      border: none;
+      outline: none;
+      padding: 14px 16px;
+      font-family: 'Fira Code', monospace;
+      font-size: 13px;
+      line-height: 1.65;
+      resize: none;
+      caret-color: var(--teal);
+    }
+    #editor::placeholder { color: var(--s1); }
+
+    /* controls bar */
+    .controls {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--crust);
+      border-top: 1px solid var(--s0);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 18px;
+      border: none;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active  { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    .btn-primary { background: var(--teal);  color: var(--crust); }
+    .btn-ghost   { background: var(--s0);    color: var(--subtext); }
+
+    .hint { margin-left: auto; font-size: 11px; color: var(--s2); }
+
+    /* pipeline */
+    .pipeline {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      background: var(--crust);
+      border-top: 1px solid var(--s0);
+    }
+
+    .pipe-stage {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--s0);
+      color: var(--s2);
+      transition: background .25s, color .25s;
+    }
+    .pipe-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--s2);
+      transition: background .25s;
+    }
+    .pipe-stage.ok   { background: rgba(166,227,161,.12); color: var(--green); }
+    .pipe-stage.ok .pipe-dot   { background: var(--green); }
+    .pipe-stage.err  { background: rgba(243,139,168,.12); color: var(--red);   }
+    .pipe-stage.err .pipe-dot  { background: var(--red);   }
+
+    .pipe-arrow { color: var(--s1); font-size: 14px; }
+
+    /* ── Right panel ────────────────────────────────────────── */
+    .right {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* tab bar */
+    .tab-bar {
+      flex-shrink: 0;
+      display: flex;
+      background: var(--crust);
+      border-bottom: 1px solid var(--s0);
+    }
+
+    .tab {
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--s2);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+      user-select: none;
+    }
+    .tab:hover { color: var(--subtext); }
+    .tab.active { color: var(--teal); border-bottom-color: var(--teal); }
+
+    /* output scrollable area */
+    .output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+    }
+
+    .pane { display: none; }
+    .pane.active { display: block; }
+
+    /* ── Empty state ────────────────────────────────────────── */
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 200px;
+      color: var(--s2);
+      text-align: center;
+    }
+    .empty p { font-size: 13px; }
+
+    /* ── Banners ────────────────────────────────────────────── */
+    .banner {
+      border-radius: 8px;
+      padding: 11px 16px;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+    .banner-ok {
+      background: rgba(166,227,161,.08);
+      border: 1px solid rgba(166,227,161,.25);
+      color: var(--green);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .banner-err {
+      background: rgba(243,139,168,.08);
+      border: 1px solid rgba(243,139,168,.25);
+    }
+    .banner-err .err-stage {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--red);
+      margin-bottom: 5px;
+    }
+    .banner-err .err-msg {
+      font-family: 'Fira Code', monospace;
+      font-size: 12.5px;
+      color: var(--rose);
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+
+    /* ── Token chips ────────────────────────────────────────── */
+    .token-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .leg-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--subtext);
+    }
+    .leg-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+    .token-list { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .chip {
+      font-family: 'Fira Code', monospace;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 5px;
+      font-weight: 500;
+      cursor: default;
+    }
+    .chip-KW     { background:rgba(203,166,247,.14); color:var(--mauve);  border:1px solid rgba(203,166,247,.3); }
+    .chip-ID     { background:rgba(137,180,250,.14); color:var(--blue);   border:1px solid rgba(137,180,250,.3); }
+    .chip-NUM    { background:rgba(166,227,161,.14); color:var(--green);  border:1px solid rgba(166,227,161,.3); }
+    .chip-STRING { background:rgba(249,226,175,.14); color:var(--yellow); border:1px solid rgba(249,226,175,.3); }
+    .chip-OP     { background:rgba(137,220,235,.14); color:var(--sky);    border:1px solid rgba(137,220,235,.3); }
+
+    /* ── AST tree ───────────────────────────────────────────── */
+    .ast-tree { font-family: 'Fira Code', monospace; font-size: 13px; }
+
+    .ast-node { margin: 2px 0; }
+
+    .ast-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background .1s;
+    }
+    .ast-header:hover { background: var(--s0); }
+
+    .ast-arrow { font-size: 9px; color: var(--s2); width: 10px; text-align: center; }
+
+    .ast-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    .ast-badge.Program    { background:rgba(148,226,213,.14); color:var(--teal);   }
+    .ast-badge.DeclStmt   { background:rgba(203,166,247,.14); color:var(--mauve);  }
+    .ast-badge.AssignStmt { background:rgba(137,180,250,.14); color:var(--blue);   }
+    .ast-badge.BinOp      { background:rgba(249,226,175,.14); color:var(--yellow); }
+    .ast-badge.Identifier { background:rgba(137,220,235,.14); color:var(--sky);    }
+    .ast-badge.Number     { background:rgba(166,227,161,.14); color:var(--green);  }
+    .ast-badge.String     { background:rgba(250,179,135,.14); color:var(--peach);  }
+
+    .ast-detail { color: var(--subtext); font-size: 12.5px; }
+
+    .ast-children {
+      margin-left: 18px;
+      border-left: 1px solid var(--s0);
+      padding-left: 8px;
+    }
+    .ast-children.collapsed { display: none; }
+
+    /* ── Symbol table ───────────────────────────────────────── */
+    .sym-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .sym-table th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--s2);
+      border-bottom: 1px solid var(--s0);
+    }
+    .sym-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--s0);
+      font-family: 'Fira Code', monospace;
+    }
+    .sym-table tr:last-child td { border-bottom: none; }
+    .sym-table tbody tr:hover td { background: rgba(255,255,255,.03); }
+
+    .type-badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .type-badge.int    { background:rgba(166,227,161,.14); color:var(--green);  }
+    .type-badge.string { background:rgba(249,226,175,.14); color:var(--yellow); }
+
+    /* ── Scrollbar ──────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--s1); border-radius: 3px; }
+
+    /* ── Spinner ────────────────────────────────────────────── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 13px; height: 13px;
+      border: 2px solid transparent;
+      border-top-color: var(--crust);
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      display: inline-block;
+    }
+
+    /* ── Tooltip on chip hover ──────────────────────────────── */
+    .chip[title] { position: relative; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+      </svg>
+      Mini Compiler
+    </div>
+    <span class="tagline">Lexer &rarr; Parser &rarr; Semantic Analyzer</span>
+    <span class="spacer"></span>
+    <select class="example-select" id="exSel" onchange="loadExample(this.value)">
+      <option value="">Load example&hellip;</option>
+      <optgroup label="Valid programs">
+        <option value="basic">Basic assignment</option>
+        <option value="arith">Arithmetic &amp; chaining</option>
+        <option value="strings">String concatenation</option>
+        <option value="full">Full program</option>
+      </optgroup>
+      <optgroup label="Semantic errors">
+        <option value="err_type">Type mismatch</option>
+        <option value="err_undecl">Undeclared variable</option>
+        <option value="err_dup">Duplicate declaration</option>
+        <option value="err_mixed">Mixed types in expression</option>
+        <option value="err_multi">Multiple errors at once</option>
+      </optgroup>
+      <optgroup label="Syntax errors">
+        <option value="err_semi">Missing semicolon</option>
+        <option value="err_rhs">Missing right-hand side</option>
+      </optgroup>
+    </select>
+  </header>
+
+  <!-- ── Main ───────────────────────────────────────────────── -->
+  <div class="main">
+
+    <!-- ── Left panel ─────────────────────────────────────────── -->
+    <div class="left">
+      <div class="panel-title">Source Code</div>
+
+      <div class="editor-row">
+        <div class="line-nums" id="lineNums"><span>1</span></div>
+        <textarea id="editor" spellcheck="false"
+          placeholder="Type your program here&#10;&#10;Example:&#10;  int x;&#10;  x = 5 + 2;"></textarea>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn-primary" id="compileBtn" onclick="doCompile()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+          Compile
+        </button>
+        <button class="btn btn-ghost" onclick="doClear()">Clear</button>
+        <span class="hint">Ctrl + Enter</span>
+      </div>
+
+      <div class="pipeline">
+        <div class="pipe-stage" id="ps1"><span class="pipe-dot"></span>Lexer</div>
+        <span class="pipe-arrow">&rsaquo;</span>
+        <div class="pipe-stage" id="ps2"><span class="pipe-dot"></span>Parser</div>
+        <span class="pipe-arrow">&rsaquo;</span>
+        <div class="pipe-stage" id="ps3"><span class="pipe-dot"></span>Semantic</div>
+      </div>
+    </div>
+
+    <!-- ── Right panel ────────────────────────────────────────── -->
+    <div class="right">
+      <div class="tab-bar">
+        <div class="tab active" data-tab="tokens"  onclick="switchTab(this)">Tokens</div>
+        <div class="tab"        data-tab="ast"     onclick="switchTab(this)">AST</div>
+        <div class="tab"        data-tab="symbols" onclick="switchTab(this)">Symbol Table</div>
+      </div>
+
+      <div class="output">
+
+        <!-- Tokens pane -->
+        <div class="pane active" id="pane-tokens">
+          <div class="empty" id="empty-tokens">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M4 6h16M4 12h16M4 18h10"/>
+            </svg>
+            <p>Tokens will appear here after compilation</p>
+          </div>
+          <div id="tokens-body" style="display:none">
+            <div class="token-legend">
+              <div class="leg-item"><div class="leg-dot" style="background:var(--mauve)"></div>Keyword</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--blue)"></div>Identifier</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--green)"></div>Number</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--yellow)"></div>String</div>
+              <div class="leg-item"><div class="leg-dot" style="background:var(--sky)"></div>Operator</div>
+            </div>
+            <div class="token-list" id="token-list"></div>
+          </div>
+        </div>
+
+        <!-- AST pane -->
+        <div class="pane" id="pane-ast">
+          <div class="empty" id="empty-ast">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="12" cy="4" r="2"/><circle cx="5" cy="20" r="2"/><circle cx="19" cy="20" r="2"/>
+              <line x1="12" y1="6" x2="5" y2="18"/><line x1="12" y1="6" x2="19" y2="18"/>
+            </svg>
+            <p>The abstract syntax tree will appear here</p>
+          </div>
+          <div id="ast-body" class="ast-tree" style="display:none"></div>
+        </div>
+
+        <!-- Symbols pane -->
+        <div class="pane" id="pane-symbols">
+          <div class="empty" id="empty-symbols">
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="3" y1="9" x2="21" y2="9"/>
+              <line x1="9" y1="9" x2="9" y2="21"/>
+            </svg>
+            <p>The symbol table will appear here</p>
+          </div>
+          <div id="symbols-body" style="display:none"></div>
+        </div>
+
+      </div><!-- .output -->
+    </div><!-- .right -->
+  </div><!-- .main -->
+</div><!-- .app -->
+
+<script>
+/* ── Example programs ──────────────────────────────────────── */
+const EXAMPLES = {
+  basic:     'int x;\nx = 5;',
+  arith:     'int x;\nint y;\nx = 10;\ny = x + 5 + 3;',
+  strings:   'string s;\ns = "hello" + " " + "world!";',
+  full:      'int x;\nstring name;\nx = 5 + 2;\nname = "Alice";',
+  err_type:  'int x;\nx = "hello";',
+  err_undecl:'x = 42;',
+  err_dup:   'int x;\nint x;',
+  err_mixed: 'int x;\nstring s;\nint result;\nresult = x + s;',
+  err_multi: 'int x;\nx = "oops";\nz = 99;',
+  err_semi:  'int x;\nx = 5',
+  err_rhs:   'int x;\nx = ;',
+};
+
+function loadExample(key) {
+  if (!key) return;
+  document.getElementById('editor').value = EXAMPLES[key];
+  document.getElementById('exSel').value = '';
+  updateLineNums();
+  doCompile();
+}
+
+/* ── Editor: line numbers & keyboard ───────────────────────── */
+const editor   = document.getElementById('editor');
+const lineNums = document.getElementById('lineNums');
+
+function updateLineNums() {
+  const n = editor.value.split('\n').length;
+  lineNums.innerHTML = Array.from({length: n}, (_, i) => `<span>${i+1}</span>`).join('');
+  lineNums.scrollTop = editor.scrollTop;
+}
+
+editor.addEventListener('input',  updateLineNums);
+editor.addEventListener('scroll', () => { lineNums.scrollTop = editor.scrollTop; });
+editor.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editor.selectionStart;
+    editor.value = editor.value.slice(0,s) + '    ' + editor.value.slice(editor.selectionEnd);
+    editor.selectionStart = editor.selectionEnd = s + 4;
+    updateLineNums();
+  }
+  if (e.ctrlKey && e.key === 'Enter') doCompile();
+});
+
+/* ── Tabs ───────────────────────────────────────────────────── */
+function switchTab(el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('pane-' + el.dataset.tab).classList.add('active');
+}
+
+function goToTab(name) {
+  const el = document.querySelector(`.tab[data-tab="${name}"]`);
+  if (el) switchTab(el);
+}
+
+/* ── Pipeline indicator ─────────────────────────────────────── */
+function setPipeline(stage, errStage) {
+  const map = { 'Lexer': 1, 'Parser': 2, 'Semantic Analyzer': 3 };
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById('ps' + i);
+    el.className = 'pipe-stage';
+    if (i <= stage) el.classList.add('ok');
+    if (errStage && map[errStage] === i) el.classList.add('err');
+  }
+}
+
+/* ── Rendering: Tokens ──────────────────────────────────────── */
+function renderTokens(tokens) {
+  hide('empty-tokens');
+  show('tokens-body');
+  document.getElementById('token-list').innerHTML = tokens.map(t => {
+    const cls = ['KW','ID','NUM','STRING'].includes(t.type) ? t.type : 'OP';
+    return `<span class="chip chip-${cls}" title="${esc(t.type)}">${esc(t.repr)}</span>`;
+  }).join('');
+}
+
+/* ── Rendering: AST ─────────────────────────────────────────── */
+function renderAst(node) {
+  hide('empty-ast');
+  const body = document.getElementById('ast-body');
+  body.style.display = 'block';
+  body.innerHTML = '';
+  body.appendChild(buildAstEl(node));
+}
+
+function buildAstEl(node) {
+  const wrap = el('div', 'ast-node');
+  const header = el('div', 'ast-header');
+
+  const arrow = el('span', 'ast-arrow');
+  const badge = el('span', 'ast-badge ' + node.kind);
+  badge.textContent = node.kind;
+
+  const detail = el('span', 'ast-detail');
+  detail.textContent = nodeDetail(node);
+
+  header.append(arrow, badge, detail);
+  wrap.appendChild(header);
+
+  const kids = nodeKids(node);
+  if (kids.length) {
+    arrow.textContent = '▾';
+    const childWrap = el('div', 'ast-children');
+    kids.forEach(k => childWrap.appendChild(buildAstEl(k)));
+    wrap.appendChild(childWrap);
+    header.addEventListener('click', () => {
+      const col = childWrap.classList.toggle('collapsed');
+      arrow.textContent = col ? '▸' : '▾';
+    });
+  }
+  return wrap;
+}
+
+function nodeDetail(n) {
+  if (n.kind === 'DeclStmt')   return `${n.var_type}  ${n.name}`;
+  if (n.kind === 'AssignStmt') return `${n.name}  =  …`;
+  if (n.kind === 'BinOp')      return `'${n.op}'`;
+  if (n.kind === 'Identifier') return `'${n.name}'`;
+  if (n.kind === 'Number')     return String(n.value);
+  if (n.kind === 'String')     return n.value;
+  return '';
+}
+
+function nodeKids(n) {
+  if (n.kind === 'Program')    return n.children || [];
+  if (n.kind === 'AssignStmt') return [n.expr];
+  if (n.kind === 'BinOp')      return [n.left, n.right];
+  return [];
+}
+
+/* ── Rendering: Symbol table ────────────────────────────────── */
+function renderSymbols(symbols) {
+  hide('empty-symbols');
+  const body = document.getElementById('symbols-body');
+  body.style.display = 'block';
+  const entries = Object.entries(symbols);
+  if (!entries.length) {
+    body.innerHTML = '<p style="color:var(--s2);font-size:13px">No symbols declared.</p>';
+    return;
+  }
+  body.innerHTML = `
+    <table class="sym-table">
+      <thead><tr><th>#</th><th>Variable</th><th>Type</th></tr></thead>
+      <tbody>${entries.map(([name, type], i) => `
+        <tr>
+          <td style="color:var(--s2)">${i+1}</td>
+          <td>${esc(name)}</td>
+          <td><span class="type-badge ${esc(type)}">${esc(type)}</span></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ── Banners ────────────────────────────────────────────────── */
+function clearBanners() {
+  document.querySelectorAll('.banner').forEach(b => b.remove());
+}
+
+function addError(paneId, stage, msg) {
+  const pane = document.getElementById(paneId);
+  const b = el('div', 'banner banner-err');
+  b.innerHTML = `<div class="err-stage">${esc(stage)} Error</div>
+                 <div class="err-msg">${esc(msg)}</div>`;
+  pane.prepend(b);
+}
+
+function addSuccess(paneId) {
+  const pane = document.getElementById(paneId);
+  const b = el('div', 'banner banner-ok');
+  b.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+    Compilation successful &mdash; no errors detected.`;
+  pane.prepend(b);
+}
+
+/* ── Clear all ──────────────────────────────────────────────── */
+function doClear() {
+  editor.value = '';
+  updateLineNums();
+  clearBanners();
+
+  hide('tokens-body');   show('empty-tokens', true);
+  hide('ast-body');      show('empty-ast',    true);
+  hide('symbols-body');  show('empty-symbols', true);
+  document.getElementById('token-list').innerHTML = '';
+  document.getElementById('ast-body').innerHTML   = '';
+  document.getElementById('symbols-body').innerHTML = '';
+
+  ['ps1','ps2','ps3'].forEach(id => {
+    document.getElementById(id).className = 'pipe-stage';
+  });
+}
+
+/* ── Main compile ───────────────────────────────────────────── */
+async function doCompile() {
+  const source = editor.value;
+  const btn = document.getElementById('compileBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Compiling&hellip;';
+
+  clearBanners();
+
+  try {
+    const resp = await fetch('/compile', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({source}),
+    });
+    const d = await resp.json();
+
+    setPipeline(d.stage, d.error?.stage);
+
+    if (d.tokens)  renderTokens(d.tokens);
+    if (d.ast)     renderAst(d.ast);
+    if (d.symbols) renderSymbols(d.symbols);
+
+    if (d.error) {
+      const stageTab = {
+        'Lexer':              'pane-tokens',
+        'Parser':             'pane-ast',
+        'Semantic Analyzer':  'pane-symbols',
+        'Input':              'pane-tokens',
+      };
+      const paneId  = stageTab[d.error.stage] || 'pane-tokens';
+      const tabName = paneId.replace('pane-', '');
+      addError(paneId, d.error.stage, d.error.message);
+      goToTab(tabName);
+    } else if (d.stage === 3) {
+      addSuccess('pane-symbols');
+      goToTab('symbols');
+    }
+
+  } catch(e) {
+    addError('pane-tokens', 'Network', 'Could not reach the server.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg> Compile';
+  }
+}
+
+/* ── Utilities ──────────────────────────────────────────────── */
+function el(tag, cls) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  return e;
+}
+
+function hide(id) { document.getElementById(id).style.display = 'none'; }
+function show(id, flex) {
+  document.getElementById(id).style.display = flex ? 'flex' : 'block';
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+updateLineNums();
+</script>
+</body>
+</html>
